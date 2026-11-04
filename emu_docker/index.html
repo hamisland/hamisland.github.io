@@ -1,1 +1,1620 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Docker + Kubernetes 体験シミュレーター</title>
+  <style>
+    @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap");
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0d1117;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0057b8 0%, #0099e5 100%);
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .header-logo { font-size: 2.2rem; line-height: 1; }
+    .header-text h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
+    .header-text p  { font-size: 0.8rem; color: rgba(255,255,255,0.75); margin-top: 2px; }
+
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 20px;
+      padding: 20px 24px;
+      max-width: 1300px;
+      margin: 0 auto;
+      width: 100%;
+      flex: 1;
+      align-items: start;
+    }
+
+    /* ── Terminal ── */
+    .terminal-col { display: flex; flex-direction: column; gap: 14px; }
+
+    .terminal {
+      background: #010409;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 6px 30px rgba(0,0,0,0.5);
+      border: 1px solid #21262d;
+    }
+
+    .titlebar {
+      background: #161b22;
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      border-bottom: 1px solid #21262d;
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .dot-r { background: #ff5f57; }
+    .dot-y { background: #febc2e; }
+    .dot-g { background: #28c840; }
+    .titlebar-label {
+      margin-left: 8px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: #6e7681;
+    }
+
+    .term-body {
+      padding: 14px 16px 8px;
+      font-family: 'Menlo', 'Courier New', monospace;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      min-height: 380px;
+      max-height: 500px;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+    .term-body::-webkit-scrollbar { width: 5px; }
+    .term-body::-webkit-scrollbar-track { background: #010409; }
+    .term-body::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+
+    .line { display: block; min-height: 1.3em; word-break: break-all; }
+    .c-prompt  { color: #58a6ff; }
+    .c-dollar  { color: #3fb950; }
+    .c-cmd     { color: #f0f6fc; }
+    .c-ok      { color: #3fb950; }
+    .c-info    { color: #58a6ff; }
+    .c-warn    { color: #d29922; }
+    .c-err     { color: #f85149; }
+    .c-dim     { color: #6e7681; }
+    .c-done    { color: #3fb950; }
+    .c-layer   { color: #8b949e; }
+    .c-bold    { color: #f0f6fc; font-weight: 600; }
+    .c-white   { color: #f0f6fc; }
+
+    .input-row {
+      display: flex;
+      align-items: center;
+      padding: 10px 16px;
+      border-top: 1px solid #21262d;
+      background: #010409;
+      gap: 0;
+    }
+    .input-ps1 {
+      font-family: monospace;
+      font-size: 0.84rem;
+      white-space: nowrap;
+      color: #58a6ff;
+      user-select: none;
+    }
+    .input-ps1 .ps1-dollar { color: #3fb950; }
+    #cmd-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: 'Menlo', 'Courier New', monospace;
+      font-size: 0.84rem;
+      color: #f0f6fc;
+      caret-color: #58a6ff;
+      padding: 0 6px;
+    }
+    #cmd-input:disabled { opacity: 0.4; }
+    .input-enter-hint { font-size: 0.7rem; color: #3d444d; font-family: monospace; white-space: nowrap; }
+
+    /* ── Browser preview ── */
+    .browser-section { display: none; }
+    .browser-section.visible { display: block; }
+    .browser-label {
+      font-size: 0.75rem;
+      color: #8b949e;
+      margin-bottom: 6px;
+      padding-left: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .browser-label .running-dot {
+      width: 8px; height: 8px;
+      background: #3fb950;
+      border-radius: 50%;
+      animation: blink-green 1.5s infinite;
+    }
+    @keyframes blink-green {
+      0%,100% { opacity:1; } 50% { opacity:0.3; }
+    }
+    .browser-frame {
+      background: #fff;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+      border: 1px solid #30363d;
+    }
+    .browser-chrome {
+      background: #f0f0f0;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #d0d0d0;
+    }
+    .b-dots { display: flex; gap: 5px; }
+    .b-dot { width: 11px; height: 11px; border-radius: 50%; }
+    .b-dot-r { background: #ff5f57; }
+    .b-dot-y { background: #febc2e; }
+    .b-dot-g { background: #28c840; }
+    .browser-url-bar {
+      flex: 1;
+      background: #fff;
+      border: 1px solid #bbb;
+      border-radius: 4px;
+      padding: 3px 10px;
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: #333;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .url-icon { font-size: 0.7rem; }
+    .nginx-page {
+      padding: 30px 40px 40px;
+      background: #fff;
+      color: #000;
+      font-family: serif;
+    }
+    .nginx-page h1 { font-size: 1.8rem; text-align: center; font-weight: normal; color: #000; }
+    .nginx-page hr { border: none; border-top: 1px solid #ccc; margin: 18px 0; }
+    .nginx-page p { text-align: center; color: #444; font-size: 0.88rem; line-height: 1.7; }
+    .nginx-page a { color: #0000ff; text-decoration: underline; cursor: default; }
+
+    /* ── Right panel ── */
+    .hints-col { display: flex; flex-direction: column; gap: 12px; }
+
+    .card {
+      background: #161b22;
+      border-radius: 10px;
+      padding: 14px 16px;
+      border: 1px solid #21262d;
+    }
+    .card-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+    }
+
+    /* Step guide */
+    .step { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; cursor: pointer; padding: 6px 8px; border-radius: 6px; transition: background 0.15s; }
+    .step:hover { background: #21262d; }
+    .step:last-child { margin-bottom: 0; }
+    .step-num {
+      min-width: 22px; height: 22px;
+      background: #1f6feb;
+      color: #fff;
+      border-radius: 50%;
+      font-size: 0.7rem;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .step-num.done { background: #1a4a1a; color: #3fb950; }
+    .step-info {}
+    .step-cmd {
+      font-family: monospace;
+      font-size: 0.8rem;
+      color: #3fb950;
+      background: #0d1117;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid #30363d;
+      display: inline-block;
+      margin-bottom: 3px;
+    }
+    .step-desc { font-size: 0.75rem; color: #6e7681; line-height: 1.4; }
+
+    /* Image & container status */
+    .status-list { display: flex; flex-direction: column; gap: 5px; }
+    .status-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      background: #0d1117;
+      border-radius: 5px;
+      border: 1px solid #21262d;
+    }
+    .status-name { font-family: monospace; font-size: 0.78rem; color: #f0f6fc; }
+    .status-badge {
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge-pulled { background: #0a2a0a; color: #3fb950; border: 1px solid #1a4a1a; }
+    .badge-running { background: #0a1a2e; color: #58a6ff; border: 1px solid #1a3a5e; animation: blink-green 2s infinite; }
+    .badge-stopped { background: #2a1a0a; color: #d29922; border: 1px solid #4a3a1a; }
+    .empty-state { font-size: 0.75rem; color: #3d444d; font-family: monospace; text-align: center; padding: 6px 0; }
+
+    /* Misc commands */
+    .misc-list { display: flex; flex-direction: column; gap: 4px; }
+    .misc-item { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 4px 6px; border-radius: 4px; transition: background 0.15s; }
+    .misc-item:hover { background: #21262d; }
+    .misc-cmd { font-family: monospace; font-size: 0.78rem; color: #58a6ff; background: #0d1117; padding: 2px 6px; border-radius: 3px; border: 1px solid #21262d; }
+    .misc-desc { font-size: 0.73rem; color: #6e7681; }
+
+    footer {
+      text-align: center;
+      padding: 14px;
+      font-size: 0.72rem;
+      color: #3d444d;
+      border-top: 1px solid #21262d;
+    }
+
+    @media (max-width: 880px) {
+      .container { grid-template-columns: 1fr; }
+      .hints-col { flex-direction: row; flex-wrap: wrap; }
+      .card { flex: 1; min-width: 220px; }
+    }
+
+    /* emu_aws-like light theme override */
+    :root {
+      --cx-bg: #eef2ff;
+      --cx-bg-2: #e2e8f0;
+      --cx-surface: #ffffff;
+      --cx-ink: #0b1120;
+      --cx-muted: #475569;
+      --cx-line: #cbd5e1;
+      --cx-accent: #0f766e;
+      --cx-accent-2: #1d4ed8;
+      --cx-ok: #16a34a;
+      --cx-warn: #b45309;
+      --cx-err: #b91c1c;
+    }
+
+    body {
+      font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      color: var(--cx-ink);
+      background: radial-gradient(circle at 10% 10%, #dbeafe, var(--cx-bg) 40%, var(--cx-bg-2));
+    }
+
+    header {
+      border-bottom: 1px solid var(--cx-line);
+      background: linear-gradient(135deg, #0f766e 0%, #1d4ed8 100%);
+      box-shadow: 0 10px 24px rgba(30, 64, 175, 0.18);
+    }
+
+    .header-text h1 {
+      font-size: clamp(1.2rem, 2.4vw, 1.56rem);
+      letter-spacing: 0.01em;
+      color: #fff;
+    }
+
+    .header-text p {
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .terminal,
+    .card {
+      border: 1px solid var(--cx-line);
+      border-radius: 14px;
+      background: var(--cx-surface);
+      box-shadow: 0 10px 25px rgb(15 23 42 / 0.06);
+    }
+
+    .titlebar {
+      background: #f8fafc;
+      border-color: var(--cx-line);
+    }
+
+    .titlebar-label {
+      color: var(--cx-muted);
+    }
+
+    .term-body {
+      background: #0a0f1a;
+      color: #d7e2ff;
+    }
+
+    .input-row {
+      background: #0f172a;
+      border-color: #334155;
+    }
+
+    #cmd-input {
+      color: #d7e2ff;
+      font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+    }
+
+    .input-enter-hint,
+    .c-dim,
+    .misc-desc,
+    .step-desc,
+    footer {
+      color: var(--cx-muted);
+    }
+
+    .status-name,
+    .c-white,
+    .c-bold {
+      color: #f0f6fc;
+      font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+    }
+
+    .c-prompt,
+    .c-info,
+    .misc-cmd {
+      color: #58a6ff;
+    }
+
+    .c-dollar,
+    .c-ok,
+    .c-done {
+      color: #3fb950;
+    }
+
+    .running-dot {
+      background: #16a34a;
+    }
+
+    .c-warn {
+      color: #d29922;
+    }
+
+    .c-err {
+      color: #f85149;
+    }
+
+    .step:hover,
+    .misc-item:hover {
+      background: #f1f5f9;
+    }
+
+    .step-num {
+      background: #1d4ed8;
+    }
+
+    .step-num.done {
+      background: #e2f7eb;
+      color: var(--cx-ok);
+    }
+
+    .step-cmd,
+    .misc-cmd,
+    .status-item {
+      border-color: var(--cx-line);
+      background: #f8fafc;
+    }
+
+    .card-title {
+      color: var(--cx-muted);
+    }
+
+    .status-badge.badge-pulled {
+      background: #e7f8ee;
+      color: var(--cx-ok);
+      border-color: #bbebcd;
+    }
+
+    .status-badge.badge-running {
+      background: #e0efff;
+      color: #1d4ed8;
+      border-color: #bfd8ff;
+    }
+
+    .status-badge.badge-stopped {
+      background: #fff4e6;
+      color: var(--cx-warn);
+      border-color: #ffd9a8;
+    }
+
+    .browser-frame {
+      border-color: var(--cx-line);
+    }
+
+    footer {
+      border-color: var(--cx-line);
+    }
+
+    @media (max-width: 880px) {
+      .card {
+        min-width: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-logo">🐳</div>
+  <div class="header-text">
+    <h1>Docker + Kubernetes 体験シミュレーター</h1>
+    <p>docker / kubectl を擬似体験できる初心者向け学習環境です</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Left: Terminal + Browser -->
+  <div class="terminal-col">
+
+    <div class="terminal">
+      <div class="titlebar">
+        <div class="dot dot-r"></div>
+        <div class="dot dot-y"></div>
+        <div class="dot dot-g"></div>
+        <span class="titlebar-label">container-playground — bash</span>
+      </div>
+      <div class="term-body" id="term-body">
+        <span class="line"><span class="c-info">Docker + Kubernetes Playground へようこそ！</span></span>
+        <span class="line"><span class="c-dim">docker と kubectl の両方を試せます。右の Docker/Kubernetes ステップを順に実行してください。</span></span>
+        <span class="line"></span>
+      </div>
+      <div class="input-row">
+        <span class="input-ps1">user@playground:~<span class="ps1-dollar">$</span>&nbsp;</span>
+        <input id="cmd-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="コマンドを入力...">
+        <span class="input-enter-hint">↵ Enter</span>
+      </div>
+    </div>
+
+    <!-- Nginx browser preview -->
+    <div class="browser-section" id="browser-section">
+      <div class="browser-label">
+        <div class="running-dot"></div>
+        nginx 起動中 — ブラウザで <code style="color:#58a6ff;">localhost:8080</code> を開いた場合のプレビュー
+      </div>
+      <div class="browser-frame">
+        <div class="browser-chrome">
+          <div class="b-dots">
+            <div class="b-dot b-dot-r"></div>
+            <div class="b-dot b-dot-y"></div>
+            <div class="b-dot b-dot-g"></div>
+          </div>
+          <div class="browser-url-bar">
+            <span class="url-icon">🔒</span>
+            <span>localhost:8080</span>
+          </div>
+        </div>
+        <div class="nginx-page">
+          <h1>Welcome to nginx!</h1>
+          <hr>
+          <p>If you see this page, the nginx web server is successfully installed and<br>
+          working. Further configuration is required.</p>
+          <br>
+          <p>For online documentation and support please refer to
+          <a onclick="return false">nginx.org</a>.<br>
+          Commercial support is available at
+          <a onclick="return false">nginx.com</a>.</p>
+          <br>
+          <p><em>Thank you for using nginx.</em></p>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /terminal-col -->
+
+  <!-- Right: Hints -->
+  <div class="hints-col">
+
+    <div class="card">
+      <div class="card-title">📋 ステップガイド</div>
+      <div id="steps-list">
+        <div style="font-size:0.72rem;color:#6e7681;margin:0 0 6px 6px;">DOCKER</div>
+        <div class="step" onclick="fillCmd('docker pull hello-world')" data-step="d1">
+          <div class="step-num" id="dsn-1">1</div>
+          <div class="step-info">
+            <div class="step-cmd">docker pull hello-world</div>
+            <div class="step-desc">hello-world イメージをダウンロード</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('docker run hello-world')" data-step="d2">
+          <div class="step-num" id="dsn-2">2</div>
+          <div class="step-info">
+            <div class="step-cmd">docker run hello-world</div>
+            <div class="step-desc">コンテナ起動と標準出力を確認</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('docker pull nginx')" data-step="d3">
+          <div class="step-num" id="dsn-3">3</div>
+          <div class="step-info">
+            <div class="step-cmd">docker pull nginx</div>
+            <div class="step-desc">nginx イメージをダウンロード</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('docker run -d -p 8080:80 --name mynginx nginx')" data-step="d4">
+          <div class="step-num" id="dsn-4">4</div>
+          <div class="step-info">
+            <div class="step-cmd">docker run -d -p 8080:80 --name mynginx nginx</div>
+            <div class="step-desc">nginx をバックグラウンド起動</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('docker ps')" data-step="d5">
+          <div class="step-num" id="dsn-5">5</div>
+          <div class="step-info">
+            <div class="step-cmd">docker ps</div>
+            <div class="step-desc">実行中コンテナを確認</div>
+          </div>
+        </div>
+
+        <div style="font-size:0.72rem;color:#6e7681;margin:10px 0 6px 6px;">KUBERNETES</div>
+        <div class="step" onclick="fillCmd('kubectl run nginx --image=nginx --port=80')" data-step="k1">
+          <div class="step-num" id="ksn-1">1</div>
+          <div class="step-info">
+            <div class="step-cmd">kubectl run nginx --image=nginx --port=80</div>
+            <div class="step-desc">run で Pod を作成</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('kubectl port-forward pod/nginx 8080:80')" data-step="k2">
+          <div class="step-num" id="ksn-2">2</div>
+          <div class="step-info">
+            <div class="step-cmd">kubectl port-forward pod/nginx 8080:80</div>
+            <div class="step-desc">nginx のサンプル Web ページにアクセス</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('kubectl delete pod nginx')" data-step="k3">
+          <div class="step-num" id="ksn-3">3</div>
+          <div class="step-info">
+            <div class="step-cmd">kubectl delete pod nginx</div>
+            <div class="step-desc">一度削除して比較準備</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('kubectl apply -f nginx-pod.yaml')" data-step="k4">
+          <div class="step-num" id="ksn-4">4</div>
+          <div class="step-info">
+            <div class="step-cmd">kubectl apply -f nginx-pod.yaml</div>
+            <div class="step-desc">YAML で同じ Pod を再作成</div>
+          </div>
+        </div>
+        <div class="step" onclick="fillCmd('kubectl get pod nginx -o yaml')" data-step="k5">
+          <div class="step-num" id="ksn-5">5</div>
+          <div class="step-info">
+            <div class="step-cmd">kubectl get pod nginx -o yaml</div>
+            <div class="step-desc">run/apply の結果が同じ仕様であることを確認</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🧾 nginx-pod.yaml</div>
+      <div style="font-family: monospace; font-size: 0.75rem; line-height: 1.6; color: #0f172a; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; white-space:pre;">
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx
+spec:
+  containers:
+    - name: nginx
+      image: nginx
+      ports:
+        - containerPort: 80
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📦 Docker / Kubernetes 状態</div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:0.72rem;color:#6e7681;margin-bottom:4px;">IMAGES</div>
+        <div class="status-list" id="images-list">
+          <div class="empty-state">まだイメージがありません</div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:0.72rem;color:#6e7681;margin-bottom:4px;">CONTAINERS</div>
+        <div class="status-list" id="containers-list">
+          <div class="empty-state">まだコンテナがありません</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <div style="font-size:0.72rem;color:#6e7681;margin-bottom:4px;">PODS</div>
+        <div class="status-list" id="pods-list">
+          <div class="empty-state">まだ Pod がありません</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <div style="font-size:0.72rem;color:#6e7681;margin-bottom:4px;">SERVICES</div>
+        <div class="status-list" id="services-list">
+          <div class="empty-state">まだ Service がありません</div>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <div style="font-size:0.72rem;color:#6e7681;margin-bottom:4px;">PORT-FORWARD</div>
+        <div class="status-list" id="forward-list">
+          <div class="empty-state">未接続</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🔧 その他のコマンド</div>
+      <div class="misc-list">
+        <div class="misc-item" onclick="fillCmd('kubectl get pods')">
+          <span class="misc-cmd">kubectl get pods</span>
+          <span class="misc-desc">Pod 一覧</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('kubectl get pod nginx -o yaml')">
+          <span class="misc-cmd">kubectl get pod nginx -o yaml</span>
+          <span class="misc-desc">Pod 定義を確認</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('kubectl apply -f nginx-pod.yaml')">
+          <span class="misc-cmd">kubectl apply -f nginx-pod.yaml</span>
+          <span class="misc-desc">YAML 適用</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('kubectl delete pod nginx')">
+          <span class="misc-cmd">kubectl delete pod nginx</span>
+          <span class="misc-desc">Pod 削除</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('kubectl port-forward pod/nginx 8080:80')">
+          <span class="misc-cmd">kubectl port-forward pod/nginx 8080:80</span>
+          <span class="misc-desc">ローカル 8080 へ転送</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('docker images')">
+          <span class="misc-cmd">docker images</span>
+          <span class="misc-desc">イメージ一覧</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('docker ps -a')">
+          <span class="misc-cmd">docker ps -a</span>
+          <span class="misc-desc">全コンテナ一覧</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('docker stop mynginx')">
+          <span class="misc-cmd">docker stop mynginx</span>
+          <span class="misc-desc">コンテナを停止</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('docker rm mynginx')">
+          <span class="misc-cmd">docker rm mynginx</span>
+          <span class="misc-desc">コンテナを削除</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('docker rmi nginx')">
+          <span class="misc-cmd">docker rmi nginx</span>
+          <span class="misc-desc">イメージを削除</span>
+        </div>
+        <div class="misc-item" onclick="fillCmd('clear')">
+          <span class="misc-cmd">clear</span>
+          <span class="misc-desc">画面をクリア</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /hints-col -->
+
+</div><!-- /container -->
+
+<footer>
+  ※ これはシミュレーターです。実際の Docker/Kubernetes クラスターとは通信していません。
+</footer>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+const S = {
+  images: new Set(),       // 'hello-world', 'nginx'
+  containers: [],          // { id, name, image, status, ports, exitCode }
+  pods: [],                // { name, image, port, status, createdBy }
+  services: [],            // { name, type, port, targetPort, nodePort }
+  portForward: null,       // { target, localPort, remotePort }
+  busy: false,
+  history: [],
+  histIdx: -1,
+};
+
+const genId  = () => Math.random().toString(16).slice(2, 14);
+const genShortId = () => Math.random().toString(16).slice(2, 10);
+const sleep  = ms => new Promise(r => setTimeout(r, ms));
+const body   = document.getElementById('term-body');
+const input  = document.getElementById('cmd-input');
+
+// ─── Terminal output helpers ──────────────────────────────────────────────────
+function appendLine(html = '') {
+  const el = document.createElement('span');
+  el.className = 'line';
+  el.innerHTML = html;
+  body.appendChild(el);
+  body.scrollTop = body.scrollHeight;
+  return el;
+}
+
+function appendPromptLine(cmd) {
+  appendLine(`<span class="c-prompt">user@playground:~</span><span class="c-dollar">$</span> <span class="c-cmd">${escHtml(cmd)}</span>`);
+}
+
+function appendBlank() { appendLine(); }
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function padRight(s, n) { return String(s).padEnd(n); }
+
+// ─── Pull simulation data ─────────────────────────────────────────────────────
+const PULL_DATA = {
+  'hello-world': {
+    digest: 'sha256:a26992b0e63a2b2e3b35af7e3a2be8f2d90b4f9e9b66b5c1ba5fa2cfb2e4b8d3',
+    size: '9.14kB',
+    layers: [
+      { id: 'e6590344b1a5', size: '9.14kB' }
+    ]
+  },
+  'nginx': {
+    digest: 'sha256:9c0abc67b491c9e71cc26c9b23ab4a5a56c92a22038d7d5a4bb1aa5c6a0a7e9f',
+    size: '187MB',
+    layers: [
+      { id: 'af107e978371', size: '29.14MB' },
+      { id: '336ba1f05c3e', size: '21.36MB' },
+      { id: '8c37d2ff6efa', size: '7.82MB'  },
+      { id: '51d6357098de', size: '4.96kB'  },
+      { id: '782f1ecce57d', size: '12.29kB' },
+      { id: '5e99d351b073', size: '1.41kB'  },
+      { id: '7b73345df136', size: '1.21kB'  },
+    ]
+  }
+};
+
+const NGINX_POD_FILE = 'nginx-pod.yaml';
+
+// ─── Pull ─────────────────────────────────────────────────────────────────────
+async function doPull(image) {
+  const tag = image.includes(':') ? image : image + ':latest';
+  const bare = image.split(':')[0];
+  const data = PULL_DATA[bare];
+
+  if (!data) {
+    appendLine(`<span class="c-err">Unable to find image '${escHtml(tag)}' locally</span>`);
+    await sleep(300);
+    appendLine(`<span class="c-err">Error response from daemon: pull access denied for ${escHtml(bare)}, repository does not exist</span>`);
+    appendLine(`<span class="c-dim">(このシミュレーターは hello-world と nginx のみ対応しています)</span>`);
+    return false;
+  }
+
+  if (S.images.has(bare)) {
+    appendLine(`<span class="c-dim">${tag}: Pulling from library/${bare}</span>`);
+    await sleep(300);
+    for (const l of data.layers) {
+      appendLine(`<span class="c-dim">${l.id}: Already exists</span>`);
+      await sleep(60);
+    }
+    appendLine(`<span class="c-dim">Digest: ${data.digest}</span>`);
+    appendLine(`<span class="c-ok">Status: Image is up to date for ${tag}</span>`);
+    appendLine(`<span class="c-dim">docker.io/library/${tag}</span>`);
+    return true;
+  }
+
+  appendLine(`<span class="c-dim">${tag}: Pulling from library/${bare}</span>`);
+  await sleep(200);
+
+  // Show "Pulling fs layer" for all layers
+  const layerEls = [];
+  for (const l of data.layers) {
+    layerEls.push(appendLine(`<span class="c-layer">${l.id}: Pulling fs layer</span>`));
+    await sleep(50);
+  }
+  await sleep(200);
+
+  // Animate each layer through downloading → pull complete
+  for (let i = 0; i < data.layers.length; i++) {
+    const l = data.layers[i];
+    const el = layerEls[i];
+
+    // Downloading phase (brief)
+    el.innerHTML = `<span class="c-layer">${l.id}: Downloading</span>  <span style="color:#0d6efd;">[====&gt;                                              ]</span>  <span class="c-dim">0 B / ${l.size}</span>`;
+    body.scrollTop = body.scrollHeight;
+    await sleep(120);
+    el.innerHTML = `<span class="c-layer">${l.id}: Downloading</span>  <span style="color:#0d6efd;">[===================&gt;                               ]</span>  <span class="c-dim">${l.size} / ${l.size}</span>`;
+    body.scrollTop = body.scrollHeight;
+    await sleep(120);
+    el.innerHTML = `<span class="c-done">${l.id}: Pull complete</span>`;
+    body.scrollTop = body.scrollHeight;
+    await sleep(80);
+  }
+
+  await sleep(100);
+  appendLine(`<span class="c-dim">Digest: ${data.digest}</span>`);
+  appendLine(`<span class="c-ok">Status: Downloaded newer image for ${tag}</span>`);
+  appendLine(`<span class="c-dim">docker.io/library/${tag}</span>`);
+
+  S.images.add(bare);
+  updateSidebar();
+  markDockerStepDone(bare === 'hello-world' ? 1 : 3);
+  return true;
+}
+
+// ─── Run ──────────────────────────────────────────────────────────────────────
+async function doRun(args) {
+  // Parse options
+  let detach = false;
+  let name   = null;
+  let ports  = [];
+  let image  = null;
+  const cmdOverride = [];
+
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-d') { detach = true; }
+    else if (a === '--name' && args[i+1]) { name = args[++i]; }
+    else if (a.startsWith('--name=')) { name = a.slice(7); }
+    else if ((a === '-p' || a === '--publish') && args[i+1]) { ports.push(args[++i]); }
+    else if (a.startsWith('-p') && a.length > 2) { ports.push(a.slice(2)); }
+    else if (a.startsWith('-')) { /* ignore other flags */ }
+    else if (!image) { image = a; }
+    else { cmdOverride.push(a); }
+  }
+
+  if (!image) {
+    appendLine('<span class="c-err">Error: "docker run" requires at least 1 argument.</span>');
+    appendLine('<span class="c-dim">See \'docker run --help\'.</span>');
+    return;
+  }
+
+  const bare = image.split(':')[0];
+
+  // Auto-pull if not present
+  if (!S.images.has(bare)) {
+    if (!PULL_DATA[bare]) {
+      appendLine(`<span class="c-err">Unable to find image '${escHtml(image)}:latest' locally</span>`);
+      await sleep(300);
+      appendLine(`<span class="c-err">Error response from daemon: pull access denied for ${escHtml(bare)}, repository does not exist</span>`);
+      appendLine(`<span class="c-dim">(このシミュレーターは hello-world と nginx のみ対応しています)</span>`);
+      return;
+    }
+    appendLine(`<span class="c-dim">Unable to find image '${escHtml(image)}:latest' locally</span>`);
+    const ok = await doPull(bare);
+    if (!ok) return;
+    appendBlank();
+  }
+
+  // Generate container
+  const id    = genId();
+  const shortId = id.slice(0, 12);
+  if (!name) name = 'container_' + genShortId().slice(0, 6);
+
+  if (bare === 'hello-world') {
+    await runHelloWorld(id, shortId, name, detach);
+  } else if (bare === 'nginx') {
+    await runNginx(id, shortId, name, detach, ports);
+  }
+}
+
+async function runHelloWorld(id, shortId, name, detach) {
+  // Check for duplicate name
+  if (S.containers.find(c => c.name === name && c.status === 'running')) {
+    appendLine(`<span class="c-err">Error: Conflict. The container name "/${name}" is already in use.</span>`);
+    return;
+  }
+
+  const ctr = { id, shortId, name, image: 'hello-world', status: 'running', ports: '', exitCode: null };
+  S.containers.push(ctr);
+  updateSidebar();
+
+  if (detach) {
+    appendLine(`<span class="c-white">${id}</span>`);
+  }
+
+  await sleep(detach ? 100 : 200);
+
+  if (!detach) {
+    appendBlank();
+    appendLine('<span class="c-bold">Hello from Docker!</span>');
+    appendLine('<span class="c-white">This message shows that your installation appears to be working correctly.</span>');
+    appendBlank();
+    appendLine('<span class="c-white">To generate this message, Docker took the following steps:</span>');
+    appendLine('<span class="c-white">&nbsp;1. The Docker client contacted the Docker daemon.</span>');
+    appendLine('<span class="c-white">&nbsp;2. The Docker daemon pulled the "hello-world" image from the Docker Hub.</span>');
+    appendLine('<span class="c-white">&nbsp;&nbsp;&nbsp;&nbsp;(amd64)</span>');
+    appendLine('<span class="c-white">&nbsp;3. The Docker daemon created a new container from that image which runs the</span>');
+    appendLine('<span class="c-white">&nbsp;&nbsp;&nbsp;&nbsp;executable that produces the output you are currently reading.</span>');
+    appendLine('<span class="c-white">&nbsp;4. The Docker daemon streamed that output to the Docker client, which sent it</span>');
+    appendLine('<span class="c-white">&nbsp;&nbsp;&nbsp;&nbsp;to your terminal.</span>');
+    appendBlank();
+    appendLine('<span class="c-white">To try something more ambitious, you can run an Ubuntu container with:</span>');
+    appendLine('<span class="c-white">&nbsp;$ docker run -it ubuntu bash</span>');
+    appendBlank();
+    appendLine('<span class="c-white">Share images, automate workflows, and more with a free Docker ID:</span>');
+    appendLine('<span class="c-white">&nbsp;https://hub.docker.com/</span>');
+    appendBlank();
+    appendLine('<span class="c-white">For more examples and ideas, visit:</span>');
+    appendLine('<span class="c-white">&nbsp;https://docs.docker.com/get-started/</span>');
+    appendBlank();
+  }
+
+  // Container exits immediately
+  await sleep(100);
+  ctr.status = 'exited';
+  ctr.exitCode = 0;
+  updateSidebar();
+  markDockerStepDone(2);
+}
+
+async function runNginx(id, shortId, name, detach, ports) {
+  // Check name conflict
+  const conflict = S.containers.find(c => c.name === name && c.status === 'running');
+  if (conflict) {
+    appendLine(`<span class="c-err">Error: Conflict. The container name "/${name}" is already in use by container "${conflict.shortId}".</span>`);
+    appendLine(`<span class="c-err">You have to remove (or rename) that container to be able to reuse that name.</span>`);
+    return;
+  }
+
+  // Port conflict check
+  const portStr = ports.length > 0 ? ports.join(', ') : '(なし — ポートマッピングなし)';
+  const hasPort  = ports.some(p => p.startsWith('8080:') || p === '8080');
+  const portDisplay = ports.length > 0 ? ports.map(p => `0.0.0.0:${p.replace(':','->').replace('->', '->')}tcp`).join(', ') : '';
+
+  if (detach) {
+    appendLine(`<span class="c-white">${id}</span>`);
+  } else {
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration</span>`);
+    await sleep(150);
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/</span>`);
+    await sleep(100);
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh</span>`);
+    await sleep(80);
+    appendLine(`<span class="c-dim">10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf</span>`);
+    await sleep(80);
+    appendLine(`<span class="c-dim">10-listen-on-ipv6-by-default.sh: info: Enabled listen on IPv6 in /etc/nginx/conf.d/default.conf</span>`);
+    await sleep(80);
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh</span>`);
+    await sleep(80);
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh</span>`);
+    await sleep(80);
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh</span>`);
+    await sleep(80);
+    appendLine(`<span class="c-dim">/docker-entrypoint.sh: Configuration complete; ready for start up</span>`);
+    await sleep(100);
+    appendLine(`<span class="c-dim">2026/05/31 00:00:00 [notice] 1#1: using the "epoll" event method</span>`);
+    await sleep(60);
+    appendLine(`<span class="c-dim">2026/05/31 00:00:00 [notice] 1#1: nginx/1.27.0</span>`);
+    await sleep(60);
+    appendLine(`<span class="c-dim">2026/05/31 00:00:00 [notice] 1#1: built by gcc 12.2.0 (Debian 12.2.0-14)</span>`);
+    await sleep(60);
+    appendLine(`<span class="c-dim">2026/05/31 00:00:00 [notice] 1#1: OS: Linux 6.6.0</span>`);
+    await sleep(60);
+    appendLine(`<span class="c-dim">2026/05/31 00:00:00 [notice] 1#1: start worker processes</span>`);
+    await sleep(60);
+    appendLine(`<span class="c-dim">2026/05/31 00:00:00 [notice] 1#1: start worker process 29</span>`);
+  }
+
+  const ctr = { id, shortId, name, image: 'nginx', status: 'running', ports: portDisplay, exitCode: null };
+  S.containers.push(ctr);
+  updateSidebar();
+  markDockerStepDone(4);
+  markDockerStepDone(5);
+
+  if (hasPort) {
+    if (detach) {
+      appendBlank();
+    }
+    appendLine(`<span class="c-ok">✓ nginx コンテナ起動完了！</span>`);
+    appendLine(`<span class="c-info">  ↳ ポートマッピング: 0.0.0.0:8080 → コンテナ:80/tcp</span>`);
+    appendLine(`<span class="c-info">  ↳ 下のブラウザプレビューで nginx ページを確認できます</span>`);
+    showBrowser(true);
+  } else {
+    appendBlank();
+    appendLine(`<span class="c-warn">⚠ ポートマッピングが指定されていないため、ホストからはアクセスできません。</span>`);
+    appendLine(`<span class="c-warn">  -p 8080:80 オプションをつけて再実行してみてください:</span>`);
+    appendLine(`<span class="c-dim">  docker run -d -p 8080:80 --name mynginx nginx</span>`);
+  }
+}
+
+// ─── Other commands ───────────────────────────────────────────────────────────
+function doImages() {
+  if (S.images.size === 0) {
+    appendLine('<span class="c-white">REPOSITORY&nbsp;&nbsp;&nbsp;&nbsp;TAG&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;IMAGE ID&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CREATED&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SIZE</span>');
+    return;
+  }
+  appendLine('<span class="c-white">REPOSITORY&nbsp;&nbsp;&nbsp;&nbsp;TAG&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;IMAGE ID&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CREATED&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SIZE</span>');
+  const rows = {
+    'nginx':       ['nginx',       'latest', 'a6bd71f48f68', '2 weeks ago',   '187MB'],
+    'hello-world': ['hello-world', 'latest', 'ee301c921b8a', '10 months ago', '9.14kB'],
+  };
+  for (const img of ['hello-world', 'nginx']) {
+    if (S.images.has(img)) {
+      const r = rows[img];
+      appendLine(`<span class="c-white">${padRight(r[0],14)}${padRight(r[1],9)}${padRight(r[2],15)}${padRight(r[3],16)}${r[4]}</span>`);
+    }
+  }
+}
+
+function doPs(showAll) {
+  const active = showAll ? S.containers : S.containers.filter(c => c.status === 'running');
+  appendLine('<span class="c-white">CONTAINER ID&nbsp;&nbsp;IMAGE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;COMMAND&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CREATED&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;STATUS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;PORTS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;NAMES</span>');
+  for (const c of active) {
+    const statusStr = c.status === 'running' ? 'Up 2 minutes' :
+                      c.exitCode === 0       ? 'Exited (0) 1 minute ago' :
+                                               `Exited (${c.exitCode}) 1 minute ago`;
+    const cmd = c.image === 'nginx' ? '"/docker-entrypoint.…"' : '"/hello"';
+    const ports = c.ports || '';
+    appendLine(`<span class="c-white">${padRight(c.shortId,14)}${padRight(c.image,13)}${padRight(cmd,25)}${padRight('2 minutes ago',16)}${padRight(statusStr,18)}${padRight(ports,24)}${c.name}</span>`);
+  }
+  if (active.length === 0) {
+    appendLine('<span class="c-dim">(コンテナがありません)</span>');
+  }
+}
+
+async function doStop(names) {
+  for (const n of names) {
+    const c = S.containers.find(x => (x.name === n || x.shortId.startsWith(n)) && x.status === 'running');
+    if (!c) {
+      appendLine(`<span class="c-err">Error response from daemon: No such container: ${escHtml(n)}</span>`);
+      continue;
+    }
+    appendLine(`<span class="c-dim">${n}</span>`);
+    await sleep(500);
+    c.status = 'exited';
+    c.exitCode = 0;
+    appendLine(`<span class="c-white">${n}</span>`);
+    if (c.image === 'nginx') showBrowser(false);
+    updateSidebar();
+  }
+}
+
+async function doRm(names, force) {
+  for (const n of names) {
+    const idx = S.containers.findIndex(x => x.name === n || x.shortId.startsWith(n));
+    if (idx === -1) {
+      appendLine(`<span class="c-err">Error: No such container: ${escHtml(n)}</span>`);
+      continue;
+    }
+    const c = S.containers[idx];
+    if (c.status === 'running' && !force) {
+      appendLine(`<span class="c-err">Error response from daemon: You cannot remove a running container ${c.id}.</span>`);
+      appendLine(`<span class="c-err">Stop the container before attempting removal or force remove.</span>`);
+      continue;
+    }
+    if (c.image === 'nginx') showBrowser(false);
+    S.containers.splice(idx, 1);
+    appendLine(`<span class="c-white">${n}</span>`);
+    updateSidebar();
+  }
+}
+
+function doRmi(names) {
+  for (const n of names) {
+    const bare = n.split(':')[0];
+    if (!S.images.has(bare)) {
+      appendLine(`<span class="c-err">Error: No such image: ${escHtml(n)}</span>`);
+      continue;
+    }
+    const using = S.containers.filter(c => c.image === bare && c.status === 'running');
+    if (using.length > 0) {
+      appendLine(`<span class="c-err">Error response from daemon: conflict: unable to remove repository reference "${escHtml(n)}" (must force) - container ${using[0].shortId} is using its referenced image</span>`);
+      continue;
+    }
+    S.images.delete(bare);
+    appendLine(`<span class="c-white">Untagged: ${bare}:latest</span>`);
+    appendLine(`<span class="c-white">Deleted: sha256:${PULL_DATA[bare].digest.slice(7, 19)}...</span>`);
+    updateSidebar();
+  }
+}
+
+function getPod(name) {
+  return S.pods.find(p => p.name === name);
+}
+
+function yamlOfNginxPod(createdBy) {
+  return [
+    'apiVersion: v1',
+    'kind: Pod',
+    'metadata:',
+    '  name: nginx',
+    `  annotations:`,
+    `    simulator/created-by: ${createdBy}`,
+    'spec:',
+    '  containers:',
+    '  - name: nginx',
+    '    image: nginx',
+    '    ports:',
+    '    - containerPort: 80',
+    'status:',
+    '  phase: Running'
+  ];
+}
+
+function clearK8sTraffic() {
+  S.portForward = null;
+  showBrowser(false);
+}
+
+function createNginxPod(createdBy) {
+  const exists = getPod('nginx');
+  if (exists) {
+    appendLine('<span class="c-err">Error from server (AlreadyExists): pods "nginx" already exists</span>');
+    return false;
+  }
+  S.pods.push({
+    name: 'nginx',
+    image: 'nginx',
+    port: 80,
+    status: 'Running',
+    createdBy
+  });
+  markK8sStepDone(createdBy === 'kubectl-run' ? 1 : 4);
+  updateSidebar();
+  return true;
+}
+
+function doKubectlGet(kind, parts) {
+  if (kind === 'pods' || kind === 'pod') {
+    if (parts[2] === 'pod' && parts[3] === 'nginx' && parts.includes('-o') && parts.includes('yaml')) {
+      const pod = getPod('nginx');
+      if (!pod) {
+        appendLine('<span class="c-err">Error from server (NotFound): pods "nginx" not found</span>');
+        return;
+      }
+      const y = yamlOfNginxPod(pod.createdBy);
+      for (const line of y) appendLine(`<span class="c-white">${escHtml(line)}</span>`);
+      markK8sStepDone(5);
+      return;
+    }
+
+    appendLine('<span class="c-white">NAME&nbsp;&nbsp;&nbsp;&nbsp;READY&nbsp;&nbsp;STATUS&nbsp;&nbsp;&nbsp;&nbsp;RESTARTS&nbsp;&nbsp;AGE</span>');
+    if (S.pods.length === 0) {
+      appendLine('<span class="c-dim">No resources found in default namespace.</span>');
+      return;
+    }
+    for (const p of S.pods) {
+      appendLine(`<span class="c-white">${padRight(p.name,8)}1/1    ${padRight(p.status,10)}0         35s</span>`);
+    }
+    return;
+  }
+
+  if (kind === 'svc' || kind === 'services') {
+    appendLine('<span class="c-white">NAME&nbsp;&nbsp;&nbsp;&nbsp;TYPE&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CLUSTER-IP&nbsp;&nbsp;&nbsp;EXTERNAL-IP&nbsp;&nbsp;PORT(S)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;AGE</span>');
+    if (S.services.length === 0) {
+      appendLine('<span class="c-dim">No resources found in default namespace.</span>');
+      return;
+    }
+    for (const svc of S.services) {
+      appendLine(`<span class="c-white">${padRight(svc.name,8)}${padRight(svc.type,10)}10.96.54.21   &lt;none&gt;       80:${svc.nodePort}/TCP   23s</span>`);
+    }
+    return;
+  }
+
+  appendLine(`<span class="c-err">error: the server doesn't have a resource type "${escHtml(kind)}"</span>`);
+}
+
+function doKubectlRun(parts) {
+  const name = parts[2];
+  if (!name) {
+    appendLine('<span class="c-err">error: NAME is required for run</span>');
+    return;
+  }
+  const imageArg = parts.find(p => p.startsWith('--image='));
+  if (!imageArg) {
+    appendLine('<span class="c-err">error: --image must be specified</span>');
+    return;
+  }
+  const image = imageArg.split('=')[1];
+  if (name !== 'nginx' || image !== 'nginx') {
+    appendLine('<span class="c-err">このシミュレーターの kubectl run は nginx のみ対応です</span>');
+    return;
+  }
+
+  if (createNginxPod('kubectl-run')) {
+    appendLine('<span class="c-white">pod/nginx created</span>');
+    appendLine('<span class="c-info">run で作成した Pod: image=nginx, containerPort=80</span>');
+  }
+}
+
+function doKubectlApply(parts) {
+  const fIdx = parts.findIndex(p => p === '-f' || p === '--filename');
+  if (fIdx === -1 || !parts[fIdx + 1]) {
+    appendLine('<span class="c-err">error: must specify one of -f and -k</span>');
+    return;
+  }
+  const file = parts[fIdx + 1].replace('./', '');
+  if (!(file === NGINX_POD_FILE || file.endsWith('.yaml') || file.endsWith('.yml'))) {
+    appendLine(`<span class="c-err">error: the path "${escHtml(parts[fIdx + 1])}" does not exist</span>`);
+    appendLine(`<span class="c-dim">ヒント: ${NGINX_POD_FILE} など .yaml ファイルを指定してください</span>`);
+    return;
+  }
+
+  const pod = getPod('nginx');
+  if (!pod) {
+    createNginxPod('kubectl-apply');
+    appendLine('<span class="c-white">pod/nginx created</span>');
+    appendLine('<span class="c-info">apply で作成した Pod: image=nginx, containerPort=80</span>');
+    return;
+  }
+
+  if (pod.image === 'nginx' && pod.port === 80) {
+    pod.createdBy = 'kubectl-apply';
+    appendLine('<span class="c-white">pod/nginx configured</span>');
+    appendLine('<span class="c-info">仕様は run 版と同じです（差分なし）</span>');
+    markK8sStepDone(4);
+    updateSidebar();
+  } else {
+    pod.image = 'nginx';
+    pod.port = 80;
+    pod.createdBy = 'kubectl-apply';
+    appendLine('<span class="c-white">pod/nginx configured</span>');
+    markK8sStepDone(4);
+    updateSidebar();
+  }
+}
+
+function doKubectlDelete(parts) {
+  const kind = parts[2];
+  const name = parts[3];
+  if ((kind === 'pod' || kind === 'pods') && name === 'nginx') {
+    const idx = S.pods.findIndex(p => p.name === 'nginx');
+    if (idx === -1) {
+      appendLine('<span class="c-err">Error from server (NotFound): pods "nginx" not found</span>');
+      return;
+    }
+    S.pods.splice(idx, 1);
+    S.services = S.services.filter(s => s.name !== 'nginx');
+    clearK8sTraffic();
+    appendLine('<span class="c-white">pod "nginx" deleted</span>');
+    markK8sStepDone(3);
+    updateSidebar();
+    return;
+  }
+  appendLine(`<span class="c-err">error: resource type ${escHtml(kind || '')} is not supported in this simulator</span>`);
+}
+
+function doKubectlExpose(parts) {
+  if (parts[2] !== 'pod' || parts[3] !== 'nginx') {
+    appendLine('<span class="c-err">このシミュレーターは "kubectl expose pod nginx" のみ対応です</span>');
+    return;
+  }
+  const pod = getPod('nginx');
+  if (!pod) {
+    appendLine('<span class="c-err">Error from server (NotFound): pods "nginx" not found</span>');
+    return;
+  }
+  if (S.services.find(s => s.name === 'nginx')) {
+    appendLine('<span class="c-white">service/nginx unchanged</span>');
+    updateSidebar();
+    return;
+  }
+  S.services.push({ name: 'nginx', type: 'NodePort', port: 80, targetPort: 80, nodePort: 30080 });
+  appendLine('<span class="c-white">service/nginx exposed</span>');
+  updateSidebar();
+}
+
+function doKubectlPortForward(parts) {
+  const target = parts[2];
+  const mapping = parts[3];
+  if (target !== 'pod/nginx' || !mapping) {
+    appendLine('<span class="c-err">このシミュレーターは "kubectl port-forward pod/nginx 8080:80" のみ対応です</span>');
+    return;
+  }
+  const pod = getPod('nginx');
+  if (!pod) {
+    appendLine('<span class="c-err">Error from server (NotFound): pods "nginx" not found</span>');
+    return;
+  }
+  if (mapping !== '8080:80') {
+    appendLine('<span class="c-err">error: only 8080:80 is supported in this simulator</span>');
+    return;
+  }
+  S.portForward = { target, localPort: 8080, remotePort: 80 };
+  appendLine('<span class="c-dim">Forwarding from 127.0.0.1:8080 -&gt; 80</span>');
+  appendLine('<span class="c-ok">✓ localhost:8080 で nginx のサンプルページにアクセスできます</span>');
+  showBrowser(true);
+  markK8sStepDone(2);
+  updateSidebar();
+}
+
+function doKubectlHelp() {
+  appendLine('<span class="c-bold">Kubernetes シミュレーター — 使えるコマンド</span>');
+  appendBlank();
+  const cmds = [
+    ['kubectl run nginx --image=nginx --port=80', 'run で Pod 作成'],
+    ['kubectl apply -f nginx-pod.yaml', 'YAML から Pod 作成/更新'],
+    ['kubectl get pods', 'Pod 一覧'],
+    ['kubectl get pod nginx -o yaml', 'Pod の YAML を表示'],
+    ['kubectl delete pod nginx', 'Pod を削除'],
+    ['kubectl expose pod nginx --type=NodePort --port=80', 'Service を作成'],
+    ['kubectl get svc', 'Service 一覧'],
+    ['kubectl port-forward pod/nginx 8080:80', 'localhost:8080 に転送'],
+  ];
+  for (const [cmd, desc] of cmds) {
+    appendLine(`<span class="c-info">  ${cmd.padEnd(55)}</span><span class="c-dim">${desc}</span>`);
+  }
+  appendBlank();
+  appendLine('<span class="c-dim">この環境では nginx のみ対応しています</span>');
+}
+
+async function doKubectl(parts) {
+  const sub = parts[1];
+  if (!sub || sub === 'help' || sub === '--help') {
+    doKubectlHelp();
+    return;
+  }
+
+  switch (sub) {
+    case 'run':
+      doKubectlRun(parts);
+      break;
+    case 'apply':
+      doKubectlApply(parts);
+      break;
+    case 'get':
+      doKubectlGet(parts[2], parts);
+      break;
+    case 'delete':
+      doKubectlDelete(parts);
+      break;
+    case 'expose':
+      doKubectlExpose(parts);
+      break;
+    case 'port-forward':
+      doKubectlPortForward(parts);
+      break;
+    default:
+      appendLine(`<span class="c-err">error: unknown command "${escHtml(sub)}" for "kubectl"</span>`);
+      appendLine('<span class="c-dim">Run "kubectl help" for usage.</span>');
+  }
+}
+
+function doHelp() {
+  appendLine('<span class="c-bold">Docker + Kubernetes シミュレーター — 使えるコマンド</span>');
+  appendBlank();
+  const cmds = [
+    ['kubectl help',               'kubectl コマンド一覧'],
+    ['kubectl run nginx --image=nginx --port=80', 'nginx Pod を作成'],
+    ['kubectl apply -f nginx-pod.yaml', 'YAML から Pod を作成/更新'],
+    ['kubectl port-forward pod/nginx 8080:80', 'localhost:8080 に転送'],
+    ['kubectl get pod nginx -o yaml', 'Pod 定義を確認'],
+    ['docker pull &lt;image&gt;',  'Docker Hub からイメージを取得'],
+    ['docker run &lt;image&gt;',   'コンテナを起動'],
+    ['docker images',             'ローカルのイメージ一覧'],
+    ['docker ps',                 '実行中コンテナ一覧'],
+    ['docker ps -a',              '全コンテナ一覧（停止含む）'],
+    ['docker stop &lt;name&gt;',  'コンテナを停止'],
+    ['docker rm &lt;name&gt;',    'コンテナを削除'],
+    ['docker rm -f &lt;name&gt;', 'コンテナを強制削除'],
+    ['docker rmi &lt;image&gt;',  'イメージを削除'],
+    ['clear',                     '画面をクリア'],
+  ];
+  for (const [cmd, desc] of cmds) {
+    appendLine(`<span class="c-info">  ${cmd.padEnd(55)}</span><span class="c-dim">${desc}</span>`);
+  }
+  appendBlank();
+  appendLine('<span class="c-dim">対応イメージ/Pod: hello-world, nginx</span>');
+}
+
+// ─── Command dispatcher ───────────────────────────────────────────────────────
+async function run(raw) {
+  const cmd = raw.trim();
+  if (!cmd) return;
+
+  S.history.unshift(cmd);
+  S.histIdx = -1;
+
+  appendPromptLine(cmd);
+
+  const parts = cmd.split(/\s+/);
+  const p0 = parts[0];
+  const p1 = parts[1];
+
+  if (p0 === 'clear') {
+    body.innerHTML = '';
+    return;
+  }
+
+  if (p0 === 'help') {
+    doHelp();
+    return;
+  }
+
+  if (p0 === 'kubectl') {
+    S.busy = true;
+    input.disabled = true;
+    try {
+      await doKubectl(parts);
+    } finally {
+      S.busy = false;
+      input.disabled = false;
+      input.focus();
+      appendBlank();
+    }
+    return;
+  }
+
+  if (p0 !== 'docker') {
+    appendLine(`<span class="c-err">bash: ${escHtml(p0)}: command not found</span>`);
+    appendLine(`<span class="c-dim">ヒント: "kubectl help" または "help" でコマンド一覧を表示できます</span>`);
+    return;
+  }
+
+  if (!p1) {
+    doHelp();
+    return;
+  }
+
+  S.busy = true;
+  input.disabled = true;
+
+  try {
+    switch (p1) {
+      case 'pull':
+        if (!parts[2]) { appendLine('<span class="c-err">"docker pull" requires exactly 1 argument.</span>'); break; }
+        await doPull(parts[2]);
+        break;
+      case 'run':
+        await doRun(parts.slice(2));
+        break;
+      case 'images':
+        doImages();
+        break;
+      case 'ps':
+        doPs(parts.includes('-a'));
+        break;
+      case 'stop':
+        if (parts.length < 3) { appendLine('<span class="c-err">"docker stop" requires at least 1 argument.</span>'); break; }
+        await doStop(parts.slice(2));
+        break;
+      case 'rm': {
+        const force = parts.includes('-f') || parts.includes('--force');
+        const targets = parts.slice(2).filter(x => x !== '-f' && x !== '--force');
+        if (targets.length === 0) { appendLine('<span class="c-err">"docker rm" requires at least 1 argument.</span>'); break; }
+        await doRm(targets, force);
+        break;
+      }
+      case 'rmi': {
+        const targets = parts.slice(2).filter(x => !x.startsWith('-'));
+        if (targets.length === 0) { appendLine('<span class="c-err">"docker rmi" requires at least 1 argument.</span>'); break; }
+        doRmi(targets);
+        break;
+      }
+      case 'help':
+        doHelp();
+        break;
+      default:
+        appendLine(`<span class="c-err">docker: '${escHtml(p1)}' is not a docker command.</span>`);
+        appendLine('<span class="c-dim">See \'docker --help\'</span>');
+    }
+  } finally {
+    S.busy = false;
+    input.disabled = false;
+    input.focus();
+    appendBlank();
+  }
+}
+
+// ─── Sidebar update ───────────────────────────────────────────────────────────
+function updateSidebar() {
+  // Images
+  const imgList = document.getElementById('images-list');
+  if (S.images.size === 0) {
+    imgList.innerHTML = '<div class="empty-state">まだイメージがありません</div>';
+  } else {
+    imgList.innerHTML = [...S.images].map(img => `
+      <div class="status-item">
+        <span class="status-name">${img}</span>
+        <span class="status-badge badge-pulled">pulled</span>
+      </div>`).join('');
+  }
+
+  // Containers
+  const ctrList = document.getElementById('containers-list');
+  if (S.containers.length === 0) {
+    ctrList.innerHTML = '<div class="empty-state">まだコンテナがありません</div>';
+  } else {
+    ctrList.innerHTML = S.containers.map(c => {
+      const cls = c.status === 'running' ? 'badge-running' : 'badge-stopped';
+      const lbl = c.status === 'running' ? 'running' : 'exited';
+      return `<div class="status-item">
+        <span class="status-name" title="${c.id}">${c.name}</span>
+        <span class="status-badge ${cls}">${lbl}</span>
+      </div>`;
+    }).join('');
+  }
+
+  // Pods
+  const podList = document.getElementById('pods-list');
+  if (S.pods.length === 0) {
+    podList.innerHTML = '<div class="empty-state">まだ Pod がありません</div>';
+  } else {
+    podList.innerHTML = S.pods.map(p => `
+      <div class="status-item">
+        <span class="status-name">${p.name}</span>
+        <span class="status-badge badge-running">${p.status.toLowerCase()}</span>
+      </div>`).join('');
+  }
+
+  // Services
+  const svcList = document.getElementById('services-list');
+  if (S.services.length === 0) {
+    svcList.innerHTML = '<div class="empty-state">まだ Service がありません</div>';
+  } else {
+    svcList.innerHTML = S.services.map(s => `
+      <div class="status-item">
+        <span class="status-name">${s.name}:${s.port}</span>
+        <span class="status-badge badge-pulled">${s.type}</span>
+      </div>`).join('');
+  }
+
+  // Port forward
+  const fwList = document.getElementById('forward-list');
+  if (!S.portForward) {
+    fwList.innerHTML = '<div class="empty-state">未接続</div>';
+  } else {
+    fwList.innerHTML = `<div class="status-item">
+      <span class="status-name">${S.portForward.localPort}->${S.portForward.target}</span>
+      <span class="status-badge badge-running">active</span>
+    </div>`;
+  }
+}
+
+function markDockerStepDone(n) {
+  const el = document.getElementById('dsn-' + n);
+  if (el) el.className = 'step-num done';
+}
+
+function markK8sStepDone(n) {
+  const el = document.getElementById('ksn-' + n);
+  if (el) el.className = 'step-num done';
+}
+
+function showBrowser(visible) {
+  document.getElementById('browser-section').classList.toggle('visible', visible);
+}
+
+// ─── Input handling ───────────────────────────────────────────────────────────
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !S.busy) {
+    const v = input.value;
+    input.value = '';
+    run(v);
+    return;
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (S.histIdx + 1 < S.history.length) {
+      S.histIdx++;
+      input.value = S.history[S.histIdx];
+    }
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (S.histIdx > 0) {
+      S.histIdx--;
+      input.value = S.history[S.histIdx];
+    } else {
+      S.histIdx = -1;
+      input.value = '';
+    }
+  }
+});
+
+function fillCmd(cmd) {
+  input.value = cmd;
+  input.focus();
+}
+
+// Auto-focus
+input.focus();
+updateSidebar();
+</script>
+</body>
+</html>
